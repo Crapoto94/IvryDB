@@ -65,16 +65,25 @@ function dumpSchema(conn, schema, file) {
     const child = spawn('pg_dump', args, { env: pgEnv(conn) });
     let err = '';
     child.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
-    child.on('error', reject);
     const out = fs.createWriteStream(file);
     const gz = zlib.createGzip();
-    child.stdout.pipe(gz).pipe(out);
-    out.on('error', reject);
-    child.on('close', (code) => {
-      if (code !== 0) return out.end(() => reject(new Error(err.trim() || `pg_dump exited with ${code}`)));
-      out.on('finish', () => resolve(fs.statSync(file).size));
-      // gz ends by itself when stdout closes
-    });
+    // Wait for BOTH pg_dump's exit and the end of the file write, in whichever order they come:
+    // on a small schema the file can be finished before 'close' fires, and listening for 'finish'
+    // only after 'close' then waited forever (run stuck in "running", scheduler skipping every day).
+    let exitCode = null, written = false, settled = false;
+    const fail = (e) => { if (!settled) { settled = true; reject(e); } };
+    const settle = () => {
+      if (settled || exitCode === null || !written) return;
+      settled = true;
+      if (exitCode !== 0) reject(new Error(err.trim() || `pg_dump exited with ${exitCode}`));
+      else resolve(fs.statSync(file).size);
+    };
+    child.on('error', fail);
+    gz.on('error', fail);
+    out.on('error', fail);
+    out.on('finish', () => { written = true; settle(); });
+    child.on('close', (code) => { exitCode = code ?? 1; settle(); });
+    child.stdout.pipe(gz).pipe(out); // gz, then the file, end by themselves when stdout closes
   });
 }
 
