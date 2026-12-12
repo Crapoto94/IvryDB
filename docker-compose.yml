@@ -7,7 +7,7 @@ services:
     restart: always
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ivrypassword
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}
       POSTGRES_DB: ivry_admin
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -21,7 +21,7 @@ services:
     restart: always
     environment:
       - PORT=3003
-      - JWT_SECRET=ivry-secret-key-2026
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET manquant dans .env}
       - APM_API_URL=${APM_API_URL:-}
       - APM_API_KEY=${APM_API_KEY:-}
       # APM uses a self-signed certificate: accept it for APM calls only (set to 0 once the CA is trusted)
